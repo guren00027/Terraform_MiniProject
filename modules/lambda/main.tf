@@ -1,136 +1,160 @@
-resource "aws_iam_role" "lambda_role" {
-
-  name = "user-api-lambda-role"
+resource "aws_iam_role" "lambda_exec_role" {
+  name = "mp-lambda-crud-exec-role"
 
   assume_role_policy = jsonencode({
-    Version = "2012-10-17"
-
+    Version   = "2012-10-17"
     Statement = [
       {
-        Effect = "Allow"
-
+        Action    = "sts:AssumeRole"
+        Effect    = "Allow"
         Principal = {
           Service = "lambda.amazonaws.com"
         }
-
-        Action = "sts:AssumeRole"
       }
     ]
   })
-
 }
 
-resource "aws_iam_role_policy_attachment" "lambda_logs" {
-
-  role       = aws_iam_role.lambda_role.name
-  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
-
-}
-
-resource "aws_iam_policy" "dynamodb_policy" {
-
-  name = "lambda-dynamodb-access"
+resource "aws_iam_policy" "lambda_policy" {
+  name = "mp-lambda-crud-policy"
 
   policy = jsonencode({
     Version = "2012-10-17"
-
     Statement = [
       {
+        Action = ["logs:*"]
         Effect = "Allow"
-
+        Resource = "*"
+      },
+      {
         Action = [
           "dynamodb:PutItem",
           "dynamodb:GetItem",
+          "dynamodb:UpdateItem",
           "dynamodb:DeleteItem",
-          "dynamodb:UpdateItem"
+          "dynamodb:Scan",
+          "dynamodb:Query",
+          "dynamodb:DescribeTable"
         ]
-
-        Resource = "*"
+        Effect = "Allow"
+        Resource = var.dynamodb_table_arn
       }
     ]
   })
 }
 
-resource "aws_iam_role_policy_attachment" "dynamodb_attach" {
-
-  role       = aws_iam_role.lambda_role.name
-  policy_arn = aws_iam_policy.dynamodb_policy.arn
-
+# Attach Policies to Role
+resource "aws_iam_role_policy_attachment" "lambda_dynamodb_policy_attach" {
+  role       = aws_iam_role.lambda_exec_role.name
+  policy_arn = aws_iam_policy.lambda_policy.arn
 }
 
-resource "aws_lambda_function" "create_user" {
+resource "aws_iam_role_policy_attachment" "lambda_basic_execution" {
+  role       = aws_iam_role.lambda_exec_role.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
 
-  function_name = "create-user"
+# Common dependencies layer
+resource "aws_lambda_layer_version" "common_layer" {
+  filename                = var.layer_filename
+  layer_name              = var.layer_name
+  description             = "Common dependencies for lambda functions of the mini project"
+  compatible_runtimes     = [var.runtime]
 
-  handler = "create_user.lambda_handler"
-  runtime = "python3.11"
+  compatible_architectures = ["x86_64", arm64]
+}
 
-  role = aws_iam_role.lambda_role.arn
+# Lambda Function
+resource "aws_lambda_function" "GET_method" {
+  function_name = var.function_name_get
+  handler       = var.handler_get
+  runtime       = var.runtime
+  role          = aws_iam_role.lambda_exec_role.arn
+  filename      = var.zip_filename_get
+  timeout       = 10
 
-  filename = "../../python-handler/create_user.zip"
+  layers        = [aws_lambda_layer_version.common_layer.arn]
 
   environment {
     variables = {
-      TABLE_NAME = var.table_name
+      USER_TABLE = var.dynamodb_table_name
     }
   }
-
 }
 
-resource "aws_lambda_function" "get_user" {
+resource "aws_lambda_function" "POST_method" {
+  function_name = var.function_name_post
+  handler       = var.handler_post
+  runtime       = var.runtime
+  role          = aws_iam_role.lambda_exec_role.arn
+  filename      = var.zip_filename_post
+  timeout       = 10
 
-  function_name = "get-user"
-
-  handler = "get_user.lambda_handler"
-  runtime = "python3.11"
-
-  role = aws_iam_role.lambda_role.arn
-
-  filename = "../../python-handler/get_user.zip"
+  layers        = [aws_lambda_layer_version.common_layer.arn]
 
   environment {
     variables = {
-      TABLE_NAME = var.table_name
+      USER_TABLE = var.dynamodb_table_name
     }
   }
-
 }
 
-resource "aws_lambda_function" "update_user" {
+resource "aws_lambda_function" "PUT_method" {
+  function_name = var.function_name_put
+  handler       = var.handler_put
+  runtime       = var.runtime
+  role          = aws_iam_role.lambda_exec_role.arn
+  filename      = var.zip_filename_put
+  timeout       = 10
 
-  function_name = "update-user"
-
-  handler = "update_user.lambda_handler"
-  runtime = "python3.11"
-
-  role = aws_iam_role.lambda_role.arn
-
-  filename = "../../python-handler/update_user.zip"
+  layers        = [aws_lambda_layer_version.common_layer.arn]
 
   environment {
     variables = {
-      TABLE_NAME = var.table_name
+      USER_TABLE = var.dynamodb_table_name
     }
   }
-
 }
 
-resource "aws_lambda_function" "delete_user" {
+resource "aws_lambda_function" "DELETE_method" {
+  function_name = var.function_name_delete
+  handler       = var.handler_delete
+  runtime       = var.runtime
+  role          = aws_iam_role.lambda_exec_role.arn
+  filename      = var.zip_filename_delete
+  timeout       = 10
 
-  function_name = "delete-user"
-
-  handler = "delete_user.lambda_handler"
-  runtime = "python3.11"
-
-  role = aws_iam_role.lambda_role.arn
-
-  filename = "../../python-handler/delete_user.zip"
+  layers        = [aws_lambda_layer_version.common_layer.arn]
 
   environment {
     variables = {
-      TABLE_NAME = var.table_name
+      USER_TABLE = var.dynamodb_table_name
     }
   }
-
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
